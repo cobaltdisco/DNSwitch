@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 )
 
 // sentinel stands in for the user's real NextDNS profile id. Never put a real
@@ -77,7 +80,7 @@ func TestRedactHandlerDropsUnsafeAttrs(t *testing.T) {
 
 // TestRedactHandlerDropsPreBoundAttrs is the regression that matters most: a
 // handler that only filters in Handle looks correct in the test above and leaks
-// everything here. dnsproxy derives loggers this way (proxy/serverudp.go:146).
+// everything here. dnsproxy derives loggers this way (proxy/serverudp.go:153).
 func TestRedactHandlerDropsPreBoundAttrs(t *testing.T) {
 	lg, buf := newTestLogger(slog.LevelDebug)
 
@@ -164,5 +167,46 @@ func assertNoSentinel(t *testing.T, out string) {
 	}
 	if strings.Contains(out, "secret.example.com") {
 		t.Errorf("queried name leaked into the log\ngot: %q", out)
+	}
+}
+
+// panicsWith recovers the way dnsproxy does with slogutil.RecoverAndLog: in the
+// lookup path, the optimistic-cache refresh and each TCP connection already in
+// v0.86.0, and since v0.87.0 also in each UDP packet's goroutine, the TCP accept
+// loop and the QUIC server (proxy/serverudp.go, servertcp.go, serverquic.go).
+func panicsWith(lg *slog.Logger, v any) {
+	defer slogutil.RecoverAndLog(context.Background(), lg)
+	panic(v)
+}
+
+// TestRedactHandlerRecoveredPanic covers that recovery. Since v0.87.0 a panic
+// while serving a UDP query, which used to kill the engine, is logged at Error
+// instead, with the recovered value as an attribute and the stack as one record
+// per line. The value can be anything a bug formatted, the upstream URL
+// included, so it must not survive; neither may the stack lines, which are
+// []byte (KindAny).
+func TestRedactHandlerRecoveredPanic(t *testing.T) {
+	for name, v := range map[string]any{
+		"error":  errors.New("exchange with https://" + sentinel + ".dns.nextdns.io/ for secret.example.com."),
+		"string": "bad upstream https://" + sentinel + ".dns.nextdns.io/",
+	} {
+		t.Run(name, func(t *testing.T) {
+			lg, buf := newTestLogger(slog.LevelWarn) // same level main gives dnsproxy
+			panicsWith(lg, v)
+
+			out := buf.String()
+			if !strings.Contains(out, "recovered from panic") {
+				t.Fatalf("recovery message was dropped; nothing was tested\ngot: %q", out)
+			}
+			if !strings.Contains(out, "msg=stack") {
+				t.Fatalf("stack records were dropped; the line attributes were not tested\ngot: %q", out)
+			}
+			assertNoSentinel(t, out)
+			for _, k := range []string{"err=", "value=", "line="} {
+				if strings.Contains(out, k) {
+					t.Errorf("unsafe key %q survived\ngot: %q", k, out)
+				}
+			}
+		})
 	}
 }
