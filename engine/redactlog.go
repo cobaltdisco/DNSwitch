@@ -14,8 +14,8 @@ import (
 // the enterprise subdomain) — plus the queried domain name. Two call
 // sites do it above LevelWarn, so a level threshold does not help:
 //
-//	proxy/exchange.go:88     "exchange failed"    upstream=<url> question=<name>
-//	upstream/upstream.go:367 "response received"  addr=<url> status=<err>   (Error on timeout)
+//	proxy/exchange.go:90     "exchange failed"    upstream=<url> question=<name>
+//	upstream/upstream.go:380 "response received"  addr=<url> status=<err>   (Error on timeout)
 //
 // The second one fires on ordinary laptop life — sleep, roaming, a captive
 // portal — so it is the common case, not the rare one.
@@ -29,11 +29,13 @@ import (
 // WHAT SURVIVES: the level, the timestamp, and the message. Enough to see THAT
 // exchanges are failing and how often; never which upstream or which domain.
 // This assumes dnsproxy's messages are constant strings, which they are on these
-// paths (re-checked in v0.86.0 by diffing every log message literal in proxy/
-// and upstream/ against the previous version — none added, none changed, and
-// none built with Sprintf or concatenation) — a future version that formats a
-// value into the message text would defeat the allowlist, so re-check on
-// upgrade.
+// paths (re-checked in v0.87.1 by diffing every log message literal in the
+// dnsproxy packages we link against the previous version — one Debug constant
+// added, one constant reworded, and none built with Sprintf or concatenation;
+// the panic recovery, on more serving paths since v0.87.0, logs constant
+// messages too, with the value and the stack as attributes, see
+// TestRedactHandlerRecoveredPanic) — a future version that formats a value into
+// the message text would defeat the allowlist, so re-check on upgrade.
 //
 // NOT A SUBSTITUTE FOR FILE PERMISSIONS. A Go runtime panic, dyld, or launchd
 // itself writes straight to fd 2 and no handler can intercept that. The plist's
@@ -107,7 +109,7 @@ func (h *redactHandler) Handle(ctx context.Context, r slog.Record) error {
 // WithAttrs MUST filter, and MUST return a redactHandler.
 //
 // This is the trap that makes a naive wrapper useless. dnsproxy derives loggers
-// with logger.With(...) — proxy/serverudp.go:146 pre-binds an address and then
+// with logger.With(...) — proxy/serverudp.go:153 pre-binds an address and then
 // logs at Error on the next line. slog.Logger.With calls Handler.WithAttrs, and
 // a wrapper that leaves this method to an embedded interface hands back the
 // INNER handler: from then on that logger bypasses Handle entirely and every

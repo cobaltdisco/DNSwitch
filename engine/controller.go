@@ -87,7 +87,7 @@ func buildConfig(dnsLogger *slog.Logger, upstreamURL, bootstrapAddr string) (*pr
 			return nil, fmt.Errorf("bootstrap resolver %q: %w", addr, err)
 		}
 		// Wrap each resolver individually, as dnsproxy's own CLI does
-		// (internal/cmd/proxy.go:263) — NewCachingResolver takes exactly one
+		// (internal/cmd/proxy.go:271) — NewCachingResolver takes exactly one
 		// *UpstreamResolver, so the ParallelResolver as a whole cannot be
 		// wrapped. A cache miss still goes to r and never to the system
 		// resolver, so B7 holds.

@@ -19,7 +19,7 @@ import (
 //
 // Blackholed at 192.0.2.1 (RFC 5737 TEST-NET-1, guaranteed unrouted), so the
 // bootstrap lookup times out — which is the branch that matters: logFinish only
-// escalates to Error on a TIMEOUT (upstream/upstream.go:361). A refused port
+// escalates to Error on a TIMEOUT (upstream/upstream.go:374). A refused port
 // would exercise a different branch and prove nothing. Costs one Timeout,
 // hence -short skips it.
 func TestRedactHandlerAgainstRealDnsproxy(t *testing.T) {
