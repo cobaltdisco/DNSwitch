@@ -97,7 +97,14 @@ func main() {
 	if st != nil {
 		sel := selection{Provider: st.Provider, Protocol: st.Protocol, ID: st.ID, Device: st.Device}
 		if err := coord.bootRestore(ctx, sel, st.Enabled); err != nil {
-			logger.Warn("restore from saved state failed; falling back to default", "err", err)
+			// The curated code only, as switchLocked does (H2): sel carries the
+			// saved profile/Resolver ID, and a failure here can wrap dnsproxy's
+			// own error, which quotes the full upstream URL (ParseUpstreamsConfig
+			// does; so does a panic proxy.New recovers since v0.87.0). A bind
+			// failure is not lost: initStart below hits it again and logs it.
+			code, _ := codeOf(err)
+			logger.Warn("restore from saved state failed; falling back to default",
+				"provider", sel.Provider, "protocol", sel.Protocol, "code", code)
 		} else {
 			restored = true
 		}
